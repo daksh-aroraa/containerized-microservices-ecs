@@ -1,0 +1,32 @@
+services:
+  dynamodb:
+    image: amazon/dynamodb-local
+    ports: ["8000:8000"]
+  users:
+    build: ./users
+    ports: ["5001:5000"]
+    restart: unless-stopped
+    depends_on: [dynamodb]
+    environment: &env
+      DYNAMODB_ENDPOINT: http://dynamodb:8000
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      ENABLE_CORS: "1"
+  products:
+    build: ./products
+    ports: ["5002:5000"]
+    restart: unless-stopped
+    depends_on: [dynamodb]
+    environment: *env
+  orders:
+    build: ./orders
+    ports: ["5003:5000"]
+    restart: unless-stopped
+    depends_on: [dynamodb, users, products]
+    environment:
+      <<: *env
+      USERS_URL: http://users:5000
+      PRODUCTS_URL: http://products:5000
+  frontend:
+    build: ./frontend
+    ports: ["8080:8080"]

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mini Shop</title>
+<style>
+:root{--p:#4f46e5;--bg:#f4f5fb;--t:#1f2937;--m:#6b7280}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--t)}
+header{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;padding:16px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+header h1{margin:0;font-size:22px}
+main{max-width:1000px;margin:24px auto;padding:0 16px}
+h2{font-size:18px;margin:28px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
+.card{background:#fff;border-radius:14px;padding:18px;text-align:center;box-shadow:0 2px 8px #0001}
+.emoji{font-size:48px}.price{color:var(--p);font-weight:700;margin:6px 0 10px}
+input,select,button{padding:8px 10px;border-radius:8px;border:1px solid #d1d5db;font-size:14px}
+button{background:var(--p);color:#fff;border:0;cursor:pointer}button:hover{opacity:.9}
+.ghost{background:#ffffff33;border:1px solid #ffffff66}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px #0001}
+th,td{padding:10px 14px;text-align:left;border-bottom:1px solid #eee;font-size:14px}th{background:#eef0ff}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.muted{color:var(--m)}
+#toast{position:fixed;bottom:20px;right:20px;background:#111827;color:#fff;padding:12px 18px;border-radius:10px;display:none}
+</style></head><body>
+<header><h1>🛒 Mini Shop</h1>
+  <div class="row"><select id="su"></select><button class="ghost" onclick="nu.hidden=!nu.hidden">+ New user</button></div>
+</header>
+<main>
+  <div id="nu" hidden class="card" style="text-align:left"><b>Create user</b>
+    <div class="row"><input id="un" placeholder="Name"><input id="ue" placeholder="Email"><button onclick="addUser()">Save</button></div></div>
+  <h2>Products</h2><div id="grid" class="grid"></div>
+  <h2>My orders</h2>
+  <table><thead><tr><th>Product</th><th>Qty</th><th>Total</th><th>Time</th></tr></thead><tbody id="lo"></tbody></table>
+  <details style="margin-top:28px"><summary class="muted">Admin: add product</summary>
+    <div class="row"><input id="pe" placeholder="Emoji" size="4"><input id="pn" placeholder="Name"><input id="pp" type="number" placeholder="Price"><button onclick="addProduct()">Add</button></div></details>
+</main><div id="toast"></div>
+<script>
+const L=location.hostname==="localhost";
+const U=L?"http://localhost:5001":"",P=L?"http://localhost:5002":"",O=L?"http://localhost:5003":"";
+const e=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const j=(u,o)=>fetch(u,o).then(r=>r.json());
+const post=(u,b)=>j(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
+function toast(m){const t=document.getElementById("toast");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",2500)}
+
+async function loadUsers(keep){
+  const us=await j(U+"/users");
+  su.innerHTML=us.map(u=>`<option value="${e(u.id)}">${e(u.name)}</option>`).join("")||'<option value="">No users</option>';
+  if(keep) su.value=keep;
+  su.onchange=loadOrders;
+}
+async function loadProducts(){
+  const ps=await j(P+"/products");
+  grid.innerHTML=ps.map(p=>`<div class="card"><div class="emoji">${e(p.emoji||"📦")}</div>
+    <div><b>${e(p.name)}</b></div><div class="price">₹${e(p.price)}</div>
+    <div class="row" style="justify-content:center"><input id="q${e(p.id)}" type="number" min="1" value="1" style="width:60px">
+    <button onclick="order('${e(p.id)}')">Buy</button></div></div>`).join("");
+}
+async function loadOrders(){
+  if(!su.value){lo.innerHTML='<tr><td colspan=4 class="muted">Create a user first</td></tr>';return}
+  const os=await j(O+"/orders?user_id="+encodeURIComponent(su.value));
+  lo.innerHTML=os.map(o=>`<tr><td>${e(o.product)}</td><td>${e(o.qty)}</td><td>₹${e(o.total)}</td><td>${new Date(o.created*1000).toLocaleString()}</td></tr>`).join("")
+    ||'<tr><td colspan=4 class="muted">No orders yet</td></tr>';
+}
+async function addUser(){
+  const r=await post(U+"/users",{name:un.value,email:ue.value});
+  if(r.error) return toast(r.error);
+  un.value=ue.value="";nu.hidden=true;await loadUsers(r.id);loadOrders();toast("User created");
+}
+async function addProduct(){
+  const r=await post(P+"/products",{name:pn.value,price:pp.value,emoji:pe.value});
+  if(r.error) return toast(r.error);
+  pn.value=pp.value=pe.value="";loadProducts();toast("Product added");
+}
+async function order(pid){
+  if(!su.value) return toast("Create or select a user first");
+  const r=await post(O+"/orders",{user_id:su.value,product_id:pid,qty:document.getElementById("q"+pid).value});
+  if(r.error) return toast(r.error);
+  toast("Order placed ✔");loadOrders();
+}
+(async()=>{await loadUsers();await loadProducts();await loadOrders()})();
+</script></body></html>
