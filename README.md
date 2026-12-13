@@ -64,56 +64,105 @@ flowchart LR
 - PowerShell.
 - An AWS account.
 
-### Initial infrastructure setup
+### Initial infrastructure setup (First deployment)
 
-1. Create the S3 bucket used for Terraform remote state.
-2. Configure the backend in `terraform/main.tf`.
-3. Configure local Terraform variables using `terraform/terraform.tfvars.example` as a reference.
-4. Initialize Terraform and create the ECR repositories before pushing images.
+The initial deployment requires creating the ECR repositories before pushing Docker images. ECS needs the images to be available in ECR before it can start the application containers.
 
-### Build and push images
+**Step 1: Prepare Terraform**
+
+Ensure the S3 bucket configured as the Terraform remote state backend already exists.
+
+Configure local Terraform variables using `terraform/terraform.tfvars.example` as a reference. Keep sensitive values in the local `terraform.tfvars` file and do not commit it to Git.
+
+Initialize Terraform:
+
+```powershell
+terraform -chdir=terraform init
+```
+
+**Step 2: Create ECR repositories**
+
+```powershell
+terraform -chdir=terraform apply -target=aws_ecr_repository.svc
+```
+
+This creates the four ECR repositories:
+
+- `minishop/users`
+- `minishop/products`
+- `minishop/orders`
+- `minishop/frontend`
+
+**Step 3: Build and push Docker images**
 
 ```powershell
 .\push.ps1 v1
 ```
 
-This script authenticates Docker with ECR, builds all four service images, tags them, and pushes them to their respective repositories.
+This script authenticates Docker with ECR, builds all four service images, tags them with the specified version, and pushes them to their respective repositories.
 
-### Deploy application
+**Step 4: Deploy the remaining infrastructure**
 
 ```powershell
-.\deploy.ps1 v3
+terraform -chdir=terraform apply -var="image_tag=v1"
 ```
 
-The deployment script builds and pushes the specified image version and applies Terraform changes to deploy the application.
+This creates the remaining AWS infrastructure, including the VPC, ECS cluster, Fargate services, Application Load Balancer, DynamoDB tables, IAM roles, monitoring, and scaling configuration.
 
-After deployment, Terraform provides the application URL through its outputs.
+Terraform uses the specified image tag in the ECS task definitions.
+
+After deployment, retrieve the application URL through the Terraform output or AWS CLI.
+
+**Note:** If the ECR repositories already exist, the targeted ECR creation step can be skipped. The S3 backend bucket must exist before Terraform initialization.
+
+### Subsequent deployments
+
+For future application releases, use the deployment script:
+
+```powershell
+.\deploy.ps1 v2
+```
+
+The deployment script:
+
+- Builds Docker images for all four services.
+- Pushes the images to Amazon ECR using the specified tag.
+- Applies Terraform changes with the specified image tag.
+- Updates ECS task definitions and services to use the new images.
+
+The deployment script combines image publishing and Terraform deployment into one command.
 
 ## Release and Rollback
 
 ### Release
 
+To deploy a new application version:
+
 ```powershell
-.\deploy.ps1 v3
+.\deploy.ps1 v2
 ```
 
-The deployment script:
-- Builds Docker images.
-- Pushes images to Amazon ECR.
-- Applies Terraform changes.
-- Updates ECS services to use the specified image tag.
+Use a new image tag for each release to distinguish application versions.
 
 ### Rollback
 
+To redeploy an earlier application version:
+
 ```powershell
-.\rollback.ps1 v3
+.\rollback.ps1 v1
 ```
 
-The rollback script is intended to redeploy an earlier image version.
+The rollback script is intended to switch the ECS services back to an earlier image version.
 
-**Important:** Verify that the requested tag exists in all four ECR repositories and that the rollback script references the correct repositories and Terraform configuration before running it.
+Before running it:
 
-ECS service deployments update running tasks to the desired image version. The configured deployment settings control the replacement process.
+- Ensure the requested image tag exists in all four ECR repositories.
+- Verify that the rollback script references the correct repositories and Terraform configuration.
+- Ensure the selected image version is known to be working.
+
+Rollback works by reusing previously pushed Docker images rather than rebuilding the application.
+
+**Note:** Verify the rollback script implementation before relying on it. A rollback requires the requested image version to be available in every repository.
 
 ## Security
 
@@ -135,6 +184,7 @@ ECS service deployments update running tasks to the desired image version. The c
 - ECS Service Auto Scaling uses target tracking based on CPU utilization.
 
 **Scaling configuration:**
+
 - Minimum desired tasks: 1 per service.
 - Maximum desired tasks: 3 per service.
 - Target CPU utilization: 70%.
@@ -146,6 +196,7 @@ The infrastructure uses a single NAT Gateway to reduce networking costs compared
 Running resources such as NAT Gateway, Application Load Balancer, Fargate tasks, CloudWatch, and data transfer can incur AWS charges.
 
 Before deleting the infrastructure:
+
 1. Check that you no longer need the deployed application.
 2. Review Terraform resources and remote state.
 3. Back up any data you want to retain.
@@ -174,6 +225,7 @@ Note: Terraform-managed ECR repositories may contain images that prevent deletio
 GitHub Actions runs automatically on pushes and pull requests.
 
 The current CI workflow:
+
 1. Checks out the repository.
 2. Sets up Terraform.
 3. Checks Terraform formatting.
@@ -187,7 +239,7 @@ Workflow location:
 .github/workflows/ci.yml
 ```
 
-CI currently validates configuration and builds images. AWS deployment is performed separately using the PowerShell deployment script.
+CI currently validates configuration and builds images. It does not push images to ECR or deploy infrastructure to AWS. AWS deployment is performed separately using the PowerShell deployment script.
 
 ## Project Structure
 
@@ -228,7 +280,7 @@ Containerized Microservices on Amazon ECS/
 | Why private subnets? | ECS tasks are not directly exposed to the internet; external application traffic comes through the ALB. |
 | What is the disadvantage of one NAT Gateway? | It creates an Availability Zone dependency for outbound connectivity. |
 | Why DynamoDB? | It is a managed NoSQL database that does not require database-server administration. |
-| How does rollback work? | An earlier container image tag can be redeployed through the deployment process. |
+| How does rollback work? | An earlier container image tag can be redeployed through the rollback script, provided it exists in all repositories. |
 | What is ECS Service Connect? | It provides managed service-to-service communication within ECS. |
 | Why Terraform state in S3? | It provides remote state storage and supports state locking. |
 | What is the difference between CI and CD here? | CI validates Terraform and builds images; deployment is currently performed separately using scripts. |
