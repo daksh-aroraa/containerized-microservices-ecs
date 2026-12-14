@@ -83,7 +83,7 @@ terraform -chdir=terraform init
 **Step 2: Create ECR repositories**
 
 ```powershell
-terraform -chdir=terraform apply -target=aws_ecr_repository.svc
+terraform -chdir=terraform apply -target='aws_ecr_repository.svc["users"]' -target='aws_ecr_repository.svc["products"]' -target='aws_ecr_repository.svc["orders"]' -target='aws_ecr_repository.svc["frontend"]'
 ```
 
 This creates the four ECR repositories:
