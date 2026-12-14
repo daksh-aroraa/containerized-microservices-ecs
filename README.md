@@ -272,21 +272,6 @@ Containerized Microservices on Amazon ECS/
 └── README.md
 ```
 
-## Viva Preparation
-
-| Question | Short answer |
-|---|---|
-| Why Fargate instead of EC2? | Fargate removes the need to provision and manage container-host servers. |
-| Why private subnets? | ECS tasks are not directly exposed to the internet; external application traffic comes through the ALB. |
-| What is the disadvantage of one NAT Gateway? | It creates an Availability Zone dependency for outbound connectivity. |
-| Why DynamoDB? | It is a managed NoSQL database that does not require database-server administration. |
-| How does rollback work? | An earlier container image tag can be redeployed through the rollback script, provided it exists in all repositories. |
-| What is ECS Service Connect? | It provides managed service-to-service communication within ECS. |
-| Why Terraform state in S3? | It provides remote state storage and supports state locking. |
-| What is the difference between CI and CD here? | CI validates Terraform and builds images; deployment is currently performed separately using scripts. |
-| What is an IAM task role? | It grants permissions to the application running inside an ECS task. |
-| What is an execution role? | It allows ECS to perform tasks such as pulling images from ECR and publishing logs. |
-
 ---
 
 **Project:** Mini Shop — Containerized Microservices on AWS ECS Fargate  
