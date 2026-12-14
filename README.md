@@ -112,6 +112,11 @@ This creates the remaining AWS infrastructure, including the VPC, ECS cluster, F
 Terraform uses the specified image tag in the ECS task definitions.
 
 After deployment, retrieve the application URL through the Terraform output or AWS CLI.
+```powershell
+aws elbv2 describe-load-balancers --names minishop-alb --region ap-south-1 --query "LoadBalancers[0].DNSName" --output text
+```
+
+Accept the SNS subscription sent on your mail.
 
 **Note:** If the ECR repositories already exist, the targeted ECR creation step can be skipped. The S3 backend bucket must exist before Terraform initialization.
 
